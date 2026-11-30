@@ -3242,7 +3242,7 @@ dialog.legal::backdrop { background: rgba(0,0,0,.45); }
         <button type="button" id="testPrintKitchenBtn" class="secondary">Testdruck Küche</button>
     <button type="button" id="testPrintBarBtn" class="secondary">Testdruck Theke</button>
   </div>
-  <div class="panel" style="margin-top:14px;background:#fff;box-shadow:none">
+  <div id="cloudPrntSetupBox" class="panel hidden" style="margin-top:14px;background:#fff;box-shadow:none">
     <h4 style="margin:0 0 8px">Star CloudPRNT einmalig verbinden</h4>
     <p class="muted" style="margin:0 0 10px">MAC-Adresse am Selbsttest oder in der Drucker-Webkonfiguration ablesen. Die Küche ist bereits vorbelegt.</p>
     <div class="grid">
@@ -4602,6 +4602,8 @@ setInterval(async () => {
 /* =================== Ende Zugang / Freischaltung =================== */
 
 /* ===================== Drucker-Modul ===================== */
+// Muss vor fillPrintForm() deklariert sein (wird beim Laden der Seite aufgerufen)
+let isOperator = false;
 // Vom Vermieter vorinstalliert (gilt für alle Mietsets, hier einmal anpassen).
 // Mieter können nur «Drucken aktivieren» ein- oder ausschalten.
 const PRINTER_VORGABE = { mode:'cloudprnt', ascii:true };
@@ -4635,6 +4637,7 @@ function fillPrintForm() {
   const hint = $('printPlanHint');
   if (hint) hint.textContent = frei ? '' : 'Der Bon-Druck ist im Paket «Mit Drucker» enthalten.';
   $('printUpgradeWrap')?.classList.toggle('hidden', frei);
+  $('cloudPrntSetupBox')?.classList.toggle('hidden', !isOperator);
 }
 
 // Upgrade-Anfrage per E-Mail an den Betreiber
@@ -4677,7 +4680,7 @@ async function registerCloudPrntPrinter(station) {
     const { data, error } = await sb.rpc('register_cloudprnt_device', { p_station:station, p_mac:mac });
     if (error) throw error;
     const credentials = Array.isArray(data) ? data[0] : data;
-    const url = getConfig().url.replace(/\/$/, '') + '/functions/v1/smooth-handler/server';
+    const url = getConfig().url.replace(/\/$/, '') + '/functions/v1/smooth-handler';
     $('cloudPrntCredentials').textContent = [
       'Drucker-Webkonfiguration → CloudPRNT:',
       'CloudPRNT Service: ENABLE',
@@ -4706,7 +4709,7 @@ function ticketLines(job) {
     head: STATION_TITLE[job.station] + (job.orderNo ? '  #' + job.orderNo : ''),
     table: 'TISCH ' + job.table,
     sub: zeit + (job.payment ? '  |  ' + job.payment : ''),
-    items: job.items.map(i => i.quantity + ' x ' + i.name)
+    items: job.items.flatMap(i => [i.quantity + ' x ' + i.name].concat(i.note ? [' '.repeat(String(i.quantity).length + 3) + '+ ' + i.note] : []))
   };
 }
 
@@ -4749,7 +4752,7 @@ async function printOrderTickets(orderNo, table, method, cartItems) {
 
   const items = cartItems.map(i => {
     const m = menu.find(x => x.id === i.menu_item_id) || {};
-    return { name: i.name || m.name || '?', quantity: i.quantity, category: m.category || '' };
+    return { name: i.name || m.name || '?', quantity: i.quantity, category: m.category || '', note: String(i.special_note || '').trim() };
   });
   const food = items.filter(i => !isDrinkCategory(i));
   const drinks = items.filter(i => isDrinkCategory(i));
@@ -7245,7 +7248,6 @@ async function loadProfile() {
 
 /* ===================== Betreiber-Bereich ===================== */
 
-let isOperator = false;
 
 async function checkOperator() {
   try {
@@ -7254,6 +7256,7 @@ async function checkOperator() {
   } catch (e) {
     isOperator = false;
   }
+  $('cloudPrntSetupBox')?.classList.toggle('hidden', !isOperator);
 }
 
 let operatorOrgsCache = new Map();
